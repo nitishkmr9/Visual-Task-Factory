@@ -45,9 +45,33 @@ function normalizeText(str: string): string {
     .trim();
 }
 
-function extractFirstNumber(str: string): number | null {
-  const match = str.replace(/,/g, "").match(/-?\d+(\.\d+)?/);
-  return match ? Number(match[0]) : null;
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function extractNumericFromPrediction(predictedAnswer: string, task: VisualTask): number | null {
+  let cleaned = predictedAnswer.replace(/,/g, "");
+
+  // Strip known category labels (e.g. "Q1", "Wk 3", "2024") so digits inside category names aren't misread as values
+  const labelsToStrip = task.spec.data
+    .map((d) => d.label)
+    .sort((a, b) => b.length - a.length);
+  for (const label of labelsToStrip) {
+    if (!label) continue;
+    const re = new RegExp(`\\b${escapeRegExp(label)}\\b`, "gi");
+    cleaned = cleaned.replace(re, " ");
+  }
+
+  // Also strip unit tokens like "v4" or "FY26"
+  cleaned = cleaned.replace(/\b(fy\d+|v\d+)\b/gi, " ");
+
+  const matches = cleaned.match(/-?\d+(\.\d+)?/g);
+  if (!matches || matches.length === 0) return null;
+
+  // For composite answers, the target numeric value is typically the last extracted number
+  const chosen = task.answerType === "composite" ? matches[matches.length - 1] : matches[0];
+  const parsed = Number(chosen);
+  return Number.isFinite(parsed) ? parsed : null;
 }
 
 export function gradePrediction(
@@ -76,9 +100,11 @@ export function gradePrediction(
   let numericErrorPct: number | null = null;
 
   if (task.answerType === "categorical") {
-    toleranceMatch = normPred.includes(normRef) || normRef.includes(normPred);
+    toleranceMatch =
+      normPred.length > 0 &&
+      (normPred.includes(normRef) || normRef.includes(normPred));
   } else if (task.numericAnswer !== null) {
-    const predNum = extractFirstNumber(predictedAnswer);
+    const predNum = extractNumericFromPrediction(predictedAnswer, task);
     if (predNum !== null) {
       const denom = Math.max(1, Math.abs(task.numericAnswer));
       const errPct = (Math.abs(predNum - task.numericAnswer) / denom) * 100;
@@ -87,8 +113,31 @@ export function gradePrediction(
       const numericOk =
         errPct <= tolerancePct || Math.abs(predNum - task.numericAnswer) <= 0.5;
 
-      if (task.answerType === "composite") {
-        // Also verify leading category keyword matches if composite
+      if (task.templateId === "trend_direction_delta") {
+        const expectedDir =
+          task.numericAnswer > 0
+            ? "increasing"
+            : task.numericAnswer < 0
+            ? "decreasing"
+            : "flat";
+        const oppositeDir =
+          expectedDir === "increasing"
+            ? "decreasing"
+            : expectedDir === "decreasing"
+            ? "increasing"
+            : "";
+        const dirOk =
+          normPred.includes(expectedDir) &&
+          (!oppositeDir || !normPred.includes(oppositeDir));
+        // If prediction omitted sign on negative delta (e.g. "Decreasing (18 pts)"), compare magnitude too when direction matches
+        const absErrPct =
+          (Math.abs(Math.abs(predNum) - Math.abs(task.numericAnswer)) / denom) * 100;
+        toleranceMatch =
+          dirOk &&
+          (numericOk ||
+            absErrPct <= tolerancePct ||
+            Math.abs(Math.abs(predNum) - Math.abs(task.numericAnswer)) <= 0.5);
+      } else if (task.answerType === "composite") {
         const expectedCat = String(
           task.templateParams.topLabel ||
             task.templateParams.lowestLabel ||
@@ -111,7 +160,6 @@ export function gradePrediction(
     };
   }
 
-  // Classify failure mode from task properties
   let failureMode: FailureMode = "axis_scale_misread";
   if (task.templateId === "tallest_and_margin" || task.templateId === "pie_largest_share") {
     failureMode = "tallest_bar_error";
@@ -181,11 +229,6 @@ export async function evaluateTaskLive(
   };
 }
 
-/**
- * Generates realistic simulated baseline results for demo/comparison models so
- * the initial 50-task dashboard renders immediate multi-model diagnostics before
- * or alongside live Gemini API runs.
- */
 export function runSimulatedBaseline(
   tasks: VisualTask[],
   modelId: string,
@@ -198,7 +241,6 @@ export function runSimulatedBaseline(
   return tasks.map((task, idx) => {
     const rng = createRng(task.spec.seed * 19 + idx * 7 + modelId.length * 131);
 
-    // Base pass probability calibrated by difficulty, clutter, and skill
     let passProb = isHydrogenPreview
       ? 0.91
       : isFlashLitePreview
@@ -222,8 +264,12 @@ export function runSimulatedBaseline(
     if (!passes) {
       const sortedDesc = [...task.spec.data].sort((a, b) => b.value - a.value);
       if (task.templateId === "tallest_and_margin" && sortedDesc.length >= 2) {
-        const wrongDiff = Math.max(1, sortedDesc[0].value - sortedDesc[1].value + (rng() > 0.5 ? 6 : -4));
-        const wrongCat = rng() > 0.65 && sortedDesc[1] ? sortedDesc[1].label : sortedDesc[0].label;
+        const wrongDiff = Math.max(
+          1,
+          sortedDesc[0].value - sortedDesc[1].value + (rng() > 0.5 ? 6 : -4)
+        );
+        const wrongCat =
+          rng() > 0.65 && sortedDesc[1] ? sortedDesc[1].label : sortedDesc[0].label;
         predictedAnswer = `${wrongCat} by ${wrongDiff} ${task.spec.unit}`;
         reasoning = "Misestimated top bar gap against gridline.";
       } else if (task.templateId === "sum_two" || task.templateId === "difference_two") {
@@ -231,7 +277,10 @@ export function runSimulatedBaseline(
         const offset = Math.round(base * (0.12 + rng() * 0.14));
         predictedAnswer = `${base + (rng() > 0.5 ? offset : -offset)} ${task.spec.unit}`;
         reasoning = "Arithmetic slip when combining extracted bar values.";
-      } else if (task.templateId === "distractor_primary_max" && task.spec.distractors.decoySeries) {
+      } else if (
+        task.templateId === "distractor_primary_max" &&
+        task.spec.distractors.decoySeries
+      ) {
         const second = sortedDesc[1] ?? sortedDesc[0];
         const decoyMax = Math.max(...task.spec.distractors.decoySeries.values);
         predictedAnswer = `${second.label} (${decoyMax} ${task.spec.unit})`;

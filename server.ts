@@ -1,4 +1,5 @@
-import express from "express";
+import express, { NextFunction, Request, Response } from "express";
+import http from "http";
 import dotenv from "dotenv";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -9,7 +10,8 @@ dotenv.config();
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const PORT = Number(process.env.PORT || 3000);
+const isProd = process.env.NODE_ENV === "production";
+const PORT = isProd ? Number(process.env.PORT || 3000) : 3000;
 
 const ALLOWED_GEMINI_MODELS = new Set([
   "gemini-4-hydrogen",
@@ -35,6 +37,14 @@ async function startServer() {
   const app = express();
   app.use(express.json({ limit: "15mb" }));
 
+  // Handle malformed JSON request bodies cleanly
+  app.use((err: unknown, _req: Request, res: Response, next: NextFunction) => {
+    if (err instanceof SyntaxError && "body" in err) {
+      return res.status(400).json({ error: "Invalid JSON request body." });
+    }
+    return next(err);
+  });
+
   app.get("/api/health", (_req, res) => {
     const hasKey = Boolean(
       process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== "MY_GEMINI_API_KEY"
@@ -55,9 +65,10 @@ async function startServer() {
     if (typeof question !== "string" || !question.trim()) {
       return res.status(400).json({ error: "Missing required question string." });
     }
-    const targetModel = typeof modelId === "string" && ALLOWED_GEMINI_MODELS.has(modelId)
-      ? modelId
-      : "gemini-4-hydrogen";
+    const targetModel =
+      typeof modelId === "string" && ALLOWED_GEMINI_MODELS.has(modelId)
+        ? modelId
+        : "gemini-4-hydrogen";
 
     try {
       const ai = getGeminiClient();
@@ -130,7 +141,9 @@ async function startServer() {
     }
   });
 
-  if (process.env.NODE_ENV === "production") {
+  const httpServer = http.createServer(app);
+
+  if (isProd) {
     const distPath = path.resolve(__dirname, "dist");
     app.use(express.static(distPath));
     app.get("*", (_req, res) => {
@@ -139,13 +152,19 @@ async function startServer() {
   } else {
     const { createServer: createViteServer } = await import("vite");
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        allowedHosts: true,
+        hmr: false,
+        ws: { server: httpServer },
+        watch: null,
+      },
       appType: "spa",
     });
     app.use(vite.middlewares);
   }
 
-  app.listen(PORT, "0.0.0.0", () => {
+  httpServer.listen(PORT, "0.0.0.0", () => {
     console.log(`Visual Task Factory server running on http://0.0.0.0:${PORT}`);
   });
 }

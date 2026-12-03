@@ -35,7 +35,6 @@ export function renderChartToCanvas(spec: ChartSpec): RenderOutput {
   const boundingBoxes: LabelBoundingBox[] = [];
   const parsedPrimitives: ParsedGeometryPrimitive[] = [];
 
-  // Background & surface styling by preset
   const bgMap = {
     editorial_report: "#FFFFFF",
     matplotlib_classic: "#FFFFFF",
@@ -52,7 +51,6 @@ export function renderChartToCanvas(spec: ChartSpec): RenderOutput {
   ctx.fillStyle = bgMap[spec.stylePreset];
   ctx.fillRect(0, 0, width, height);
 
-  // Outer crisp border for matplotlib/scientific presets
   if (spec.stylePreset === "scientific_journal") {
     ctx.strokeStyle = "#E2E8F0";
     ctx.lineWidth = 2;
@@ -84,14 +82,13 @@ export function renderChartToCanvas(spec: ChartSpec): RenderOutput {
   // Plot margins
   const margin = {
     top: spec.legendPosition === "top" ? 104 : 84,
-    right: spec.chartType === "pie" ? 230 : 48,
+    right: spec.chartType === "pie" ? 260 : 52,
     bottom: spec.rotateXLabels ? 96 : 74,
     left: 78,
   };
   const plotW = width - margin.left - margin.right;
   const plotH = height - margin.top - margin.bottom;
 
-  // Plot background
   ctx.fillStyle = plotBgMap[spec.stylePreset];
   ctx.fillRect(margin.left, margin.top, plotW, plotH);
 
@@ -115,7 +112,6 @@ export function renderChartToCanvas(spec: ChartSpec): RenderOutput {
     ctx.font = `500 12px ${spec.fontFamily}`;
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    // Primary series
     ctx.fillStyle = spec.colors[0];
     ctx.fillRect(lx, ly - 5, 12, 10);
     ctx.fillStyle = "#334155";
@@ -136,7 +132,6 @@ export function renderChartToCanvas(spec: ChartSpec): RenderOutput {
   };
 
   if (spec.chartType !== "pie") {
-    // Gridlines & Y-Axis Ticks
     ctx.font = `500 12px "JetBrains Mono", monospace`;
     ctx.textAlign = "right";
     ctx.textBaseline = "middle";
@@ -156,7 +151,6 @@ export function renderChartToCanvas(spec: ChartSpec): RenderOutput {
       ctx.fillText(`${v}`, margin.left - 10, y);
     }
 
-    // Y-axis label
     ctx.save();
     ctx.translate(22, margin.top + plotH / 2);
     ctx.rotate(-Math.PI / 2);
@@ -167,7 +161,6 @@ export function renderChartToCanvas(spec: ChartSpec): RenderOutput {
     ctx.fillText(spec.yAxisLabel, 0, 0);
     ctx.restore();
 
-    // Axes lines
     ctx.strokeStyle =
       spec.stylePreset === "matplotlib_classic" ? "#0F172A" : "#CBD5E1";
     ctx.lineWidth = 1.5;
@@ -204,7 +197,6 @@ export function renderChartToCanvas(spec: ChartSpec): RenderOutput {
         ctx.fillRect(barX, yTop, barW, barH);
       }
 
-      // Independent pixel-to-value reverse parsing
       const reconstructed =
         ((margin.top + plotH - yTop) / plotH) * (spec.yMax - spec.yMin) + spec.yMin;
       const errPct =
@@ -216,7 +208,6 @@ export function renderChartToCanvas(spec: ChartSpec): RenderOutput {
         errorPct: Number(errPct.toFixed(3)),
       });
 
-      // Decoy paired bar
       if (spec.distractors.decoySeries) {
         const decoyVal = spec.distractors.decoySeries.values[idx] ?? 0;
         const decoyY = valueToY(decoyVal);
@@ -225,7 +216,6 @@ export function renderChartToCanvas(spec: ChartSpec): RenderOutput {
         ctx.fillRect(centerX + 2, decoyY, barW, decoyH);
       }
 
-      // Data label
       if (spec.showDataLabels) {
         const labelStr = `${d.value}`;
         ctx.fillStyle = "#0F172A";
@@ -246,7 +236,6 @@ export function renderChartToCanvas(spec: ChartSpec): RenderOutput {
         });
       }
 
-      // X-Axis label
       ctx.save();
       ctx.fillStyle = "#334155";
       ctx.font = `500 12px ${spec.fontFamily}`;
@@ -273,7 +262,6 @@ export function renderChartToCanvas(spec: ChartSpec): RenderOutput {
     const xStep = n > 1 ? plotW / (n - 1 + 0.6) : plotW / 2;
     const xOffset = margin.left + xStep * 0.3;
 
-    // Optional vertical gridlines
     if (spec.gridStyle === "both") {
       spec.data.forEach((_, idx) => {
         const px = xOffset + idx * xStep;
@@ -286,7 +274,6 @@ export function renderChartToCanvas(spec: ChartSpec): RenderOutput {
       });
     }
 
-    // Decoy dashed line first
     if (spec.distractors.decoySeries) {
       ctx.save();
       ctx.strokeStyle = spec.distractors.decoySeries.color;
@@ -303,7 +290,6 @@ export function renderChartToCanvas(spec: ChartSpec): RenderOutput {
       ctx.restore();
     }
 
-    // Primary line
     ctx.strokeStyle = spec.colors[0];
     ctx.lineWidth = 3;
     ctx.beginPath();
@@ -315,7 +301,6 @@ export function renderChartToCanvas(spec: ChartSpec): RenderOutput {
     });
     ctx.stroke();
 
-    // Vertices & Labels
     spec.data.forEach((d, idx) => {
       const px = xOffset + idx * xStep;
       const py = valueToY(d.value);
@@ -357,7 +342,6 @@ export function renderChartToCanvas(spec: ChartSpec): RenderOutput {
         });
       }
 
-      // X-axis label
       ctx.save();
       ctx.fillStyle = "#334155";
       ctx.font = `500 12px ${spec.fontFamily}`;
@@ -380,9 +364,8 @@ export function renderChartToCanvas(spec: ChartSpec): RenderOutput {
   // Draw Scatter Chart
   if (spec.chartType === "scatter") {
     const xVals = spec.data.map((d, i) => d.xValue ?? (i + 1) * 15);
-    const xMax = Math.ceil((Math.max(...xVals) + 15) / 20) * 20;
+    const xMax = Math.ceil((Math.max(...xVals) + 30) / 20) * 20;
 
-    // X-axis ticks
     ctx.font = `500 11px "JetBrains Mono", monospace`;
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
@@ -424,14 +407,17 @@ export function renderChartToCanvas(spec: ChartSpec): RenderOutput {
       const labelStr = spec.showDataLabels ? `${d.label} (${d.value})` : d.label;
       ctx.fillStyle = "#0F172A";
       ctx.font = `500 11px ${spec.fontFamily}`;
-      ctx.textAlign = "left";
-      ctx.textBaseline = "middle";
-      ctx.fillText(labelStr, px + 11, py);
       const m = ctx.measureText(labelStr);
+      const placeLeft = px + 11 + m.width > margin.left + plotW - 6;
+
+      ctx.textAlign = placeLeft ? "right" : "left";
+      ctx.textBaseline = "middle";
+      const labelX = placeLeft ? px - 11 : px + 11;
+      ctx.fillText(labelStr, labelX, py);
       boundingBoxes.push({
         label: labelStr,
         kind: "data_label",
-        x: px + 11,
+        x: placeLeft ? labelX - m.width : labelX,
         y: py - 7,
         w: m.width,
         h: 14,
@@ -461,7 +447,6 @@ export function renderChartToCanvas(spec: ChartSpec): RenderOutput {
       ctx.lineWidth = 2;
       ctx.stroke();
 
-      // Independent angle-to-percentage reconstruction
       const reconstructed = (sliceAngle / (Math.PI * 2)) * total;
       const errPct =
         d.value === 0 ? 0 : (Math.abs(reconstructed - d.value) / d.value) * 100;
@@ -496,8 +481,7 @@ export function renderChartToCanvas(spec: ChartSpec): RenderOutput {
       currentAngle += sliceAngle;
     });
 
-    // Right-side clean legend for Pie chart
-    const legX = cx + radius + 54;
+    const legX = cx + radius + 44;
     let legY = cy - (spec.data.length * 28) / 2;
     spec.data.forEach((d, idx) => {
       ctx.fillStyle = spec.colors[idx % spec.colors.length];
@@ -508,6 +492,15 @@ export function renderChartToCanvas(spec: ChartSpec): RenderOutput {
       ctx.textBaseline = "top";
       const legText = spec.showDataLabels ? `${d.label} (${d.value}%)` : d.label;
       ctx.fillText(legText, legX + 22, legY);
+      const m = ctx.measureText(legText);
+      boundingBoxes.push({
+        label: legText,
+        kind: "legend",
+        x: legX,
+        y: legY,
+        w: 22 + m.width,
+        h: 16,
+      });
       legY += 28;
     });
   }
@@ -525,21 +518,33 @@ export function renderChartToCanvas(spec: ChartSpec): RenderOutput {
     ctx.stroke();
     ctx.restore();
 
+    const tLabel = spec.distractors.thresholdLine.label;
     ctx.fillStyle = "#C2410C";
     ctx.font = `600 11px ${spec.fontFamily}`;
     ctx.textAlign = "right";
     ctx.textBaseline = "bottom";
-    ctx.fillText(spec.distractors.thresholdLine.label, margin.left + plotW - 6, ty - 4);
+    const tm = ctx.measureText(tLabel);
+    const tx = margin.left + plotW - 6;
+    const tyLabel = ty - 4;
+    ctx.fillText(tLabel, tx, tyLabel);
+    boundingBoxes.push({
+      label: tLabel,
+      kind: "annotation",
+      x: tx - tm.width,
+      y: tyLabel - 12,
+      w: tm.width,
+      h: 12,
+    });
   }
 
-  // Optional callout annotation (placed cleanly in top-right plot corner so it never hides data labels)
+  // Callout annotation placed cleanly in top-right header bar so it never occludes bars/labels
   if (spec.distractors.calloutText && spec.chartType !== "pie") {
     const text = spec.distractors.calloutText;
     ctx.font = `500 11px ${spec.fontFamily}`;
     const tw = ctx.measureText(text).width + 16;
-    const bx = margin.left + plotW - tw - 8;
-    const by = margin.top + 8;
-    ctx.fillStyle = "rgba(255, 247, 237, 0.92)";
+    const bx = width - margin.right - tw;
+    const by = 26;
+    ctx.fillStyle = "rgba(255, 247, 237, 0.95)";
     ctx.strokeStyle = "#FDBA74";
     ctx.lineWidth = 1;
     ctx.fillRect(bx, by, tw, 22);
@@ -548,6 +553,14 @@ export function renderChartToCanvas(spec: ChartSpec): RenderOutput {
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     ctx.fillText(text, bx + 8, by + 11);
+    boundingBoxes.push({
+      label: text,
+      kind: "annotation",
+      x: bx,
+      y: by,
+      w: tw,
+      h: 22,
+    });
   }
 
   // X-axis title at bottom
@@ -559,7 +572,6 @@ export function renderChartToCanvas(spec: ChartSpec): RenderOutput {
     ctx.fillText(spec.xAxisLabel, margin.left + plotW / 2, height - 14);
   }
 
-  // Geometry collision & bounds audit
   let labelOverlapCount = 0;
   let outOfBoundsCount = 0;
 

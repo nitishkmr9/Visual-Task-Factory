@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import {
   LayoutDashboard,
   Grid,
@@ -47,24 +47,39 @@ const NAV_ITEMS: { id: ActiveTab; label: string; icon: typeof LayoutDashboard }[
 export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>("overview");
 
-  // Initial working end-to-end demo: 50 generated tasks across 3 chart types (bar, line, pie)
-  const [batchConfig, setBatchConfig] = useState<BatchGenerationConfig>({
-    count: 50,
-    chartTypes: ["bar", "line", "pie"],
-    difficultyMix: "balanced",
-    seedOffset: 1,
+  const [initialData] = useState(() => {
+    const initialConfig: BatchGenerationConfig = {
+      count: 50,
+      chartTypes: ["bar", "line", "pie"],
+      difficultyMix: "balanced",
+      seedOffset: 1,
+    };
+    const batch = generateTaskBatch(initialConfig);
+    const evals: TaskEvaluationResult[] = AVAILABLE_MODELS.flatMap((m) =>
+      runSimulatedBaseline(batch.tasks, m.id, 2.5)
+    );
+    return { initialConfig, batch, evals };
   });
 
-  const [tasks, setTasks] = useState<VisualTask[]>([]);
-  const [rejected, setRejected] = useState<ReturnType<typeof generateTaskBatch>["rejected"]>(
-    []
+  const [batchConfig, setBatchConfig] = useState<BatchGenerationConfig>(
+    initialData.initialConfig
   );
-  const [totalAttempted, setTotalAttempted] = useState(0);
-  const [generationMs, setGenerationMs] = useState(0);
-  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+  const [tasks, setTasks] = useState<VisualTask[]>(initialData.batch.tasks);
+  const [rejected, setRejected] = useState<
+    ReturnType<typeof generateTaskBatch>["rejected"]
+  >(initialData.batch.rejected);
+  const [totalAttempted, setTotalAttempted] = useState(
+    initialData.batch.totalAttempted
+  );
+  const [generationMs, setGenerationMs] = useState(initialData.batch.durationMs);
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(
+    initialData.batch.tasks[0]?.id ?? null
+  );
 
   const [tolerancePct, setTolerancePct] = useState<number>(2.5);
-  const [evaluations, setEvaluations] = useState<TaskEvaluationResult[]>([]);
+  const [evaluations, setEvaluations] = useState<TaskEvaluationResult[]>(
+    initialData.evals
+  );
   const [liveRunning, setLiveRunning] = useState(false);
   const [liveProgress, setLiveProgress] = useState<{ done: number; total: number } | null>(
     null
@@ -88,12 +103,6 @@ export default function App() {
     },
     []
   );
-
-  // Run initial 50-task batch on mount (HTML5 Canvas renders synchronously in browser)
-  useEffect(() => {
-    runInitialOrNewBatch(batchConfig, tolerancePct);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   const handleGenerateBatch = () => {
     const nextConfig = {
