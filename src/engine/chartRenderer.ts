@@ -126,8 +126,9 @@ export function renderChartToCanvas(spec: ChartSpec): RenderOutput {
     }
   }
 
+  const yRange = Math.max(1, spec.yMax - spec.yMin);
   const valueToY = (val: number) => {
-    const ratio = (val - spec.yMin) / (spec.yMax - spec.yMin);
+    const ratio = (val - spec.yMin) / yRange;
     return margin.top + plotH - ratio * plotH;
   };
 
@@ -189,9 +190,16 @@ export function renderChartToCanvas(spec: ChartSpec): RenderOutput {
       const barX = hasDecoy ? centerX - barW - 2 : centerX - barW / 2;
 
       ctx.fillStyle = spec.colors[idx % spec.colors.length];
-      if (spec.stylePreset === "plotly_modern") {
+      if (spec.stylePreset === "plotly_modern" && barH >= 4) {
+        const r = Math.min(4, barW / 2, barH);
         ctx.beginPath();
-        ctx.roundRect(barX, yTop, barW, barH, [4, 4, 0, 0]);
+        ctx.moveTo(barX, yTop + barH);
+        ctx.lineTo(barX, yTop + r);
+        ctx.quadraticCurveTo(barX, yTop, barX + r, yTop);
+        ctx.lineTo(barX + barW - r, yTop);
+        ctx.quadraticCurveTo(barX + barW, yTop, barX + barW, yTop + r);
+        ctx.lineTo(barX + barW, yTop + barH);
+        ctx.closePath();
         ctx.fill();
       } else {
         ctx.fillRect(barX, yTop, barW, barH);
