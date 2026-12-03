@@ -101,28 +101,66 @@ def _parse_scalar(raw: str) -> Any:
         return val
 
 
+def _parse_inline_list(val_str: str) -> list[Any]:
+    inner = val_str.strip()[1:-1].strip()
+    if not inner:
+        return []
+    return [_parse_scalar(item) for item in inner.split(",") if item.strip()]
+
+
 def _fallback_parse_config(raw_text: str) -> dict[str, Any]:
     cfg = json.loads(json.dumps(DEFAULT_CONFIG))
-    stack: list[tuple[int, dict[str, Any]]] = [(-1, cfg)]
+    stack: list[tuple[int, Any]] = [(-1, cfg)]
     for raw_line in raw_text.splitlines():
         stripped = raw_line.strip()
-        if not stripped or stripped.startswith("#") or stripped.startswith("- "):
-            continue
-        if ":" not in stripped:
+        if not stripped or stripped.startswith("#"):
             continue
         indent = len(raw_line) - len(raw_line.lstrip(" "))
+
+        if stripped.startswith("- "):
+            while len(stack) > 1 and indent <= stack[-1][0]:
+                stack.pop()
+            parent = stack[-1][1]
+            if not isinstance(parent, list):
+                continue
+            item_body = stripped[2:].strip()
+            if ":" in item_body:
+                k, rest = item_body.split(":", 1)
+                val_str = rest.strip()
+                item_dict: dict[str, Any] = {}
+                if val_str.startswith("[") and val_str.endswith("]"):
+                    item_dict[k.strip()] = _parse_inline_list(val_str)
+                elif val_str:
+                    item_dict[k.strip()] = _parse_scalar(val_str)
+                parent.append(item_dict)
+                stack.append((indent, item_dict))
+            else:
+                parent.append(_parse_scalar(item_body))
+            continue
+
+        if ":" not in stripped:
+            continue
         key, rest = stripped.split(":", 1)
         key = key.strip()
         val_str = rest.strip()
         while len(stack) > 1 and indent <= stack[-1][0]:
             stack.pop()
         parent = stack[-1][1]
+        if not isinstance(parent, dict):
+            continue
         if not val_str:
             child = parent.get(key)
-            if not isinstance(child, dict):
-                child = {}
-                parent[key] = child
-            stack.append((indent, child))
+            if key == "tasks":
+                child_list: list[Any] = []
+                parent[key] = child_list
+                stack.append((indent, child_list))
+            else:
+                if not isinstance(child, dict):
+                    child = {}
+                    parent[key] = child
+                stack.append((indent, child))
+        elif val_str.startswith("[") and val_str.endswith("]"):
+            parent[key] = _parse_inline_list(val_str)
         else:
             parent[key] = _parse_scalar(val_str)
     return cfg
@@ -197,6 +235,7 @@ def analyze_click_source(source_dir: Path) -> list[ModuleSummary]:
 def build_task_specs(
     summaries: list[ModuleSummary],
     baseline_commit: str,
+    cfg: dict[str, Any] | None = None,
 ) -> list[TaskSpec]:
     summary_by_mod = {s.module_name: s for s in summaries}
 
@@ -653,7 +692,25 @@ EOF
 """,
     )
 
-    return [task_001, task_002, task_003]
+    specs = [task_001, task_002, task_003]
+    cfg_tasks = {
+        str(entry["id"]): entry
+        for entry in (cfg or {}).get("tasks", [])
+        if isinstance(entry, dict) and "id" in entry
+    }
+    for spec in specs:
+        override = cfg_tasks.get(spec.task_id)
+        if not override:
+            continue
+        if isinstance(override.get("title"), str) and override["title"]:
+            spec.title = override["title"]
+        if isinstance(override.get("difficulty"), str) and override["difficulty"]:
+            spec.difficulty = override["difficulty"]
+        if isinstance(override.get("target_module"), str) and override["target_module"]:
+            spec.target_module = override["target_module"]
+        if isinstance(override.get("tags"), list) and override["tags"]:
+            spec.tags = [str(t) for t in override["tags"]]
+    return specs
 
 
 def render_task_toml(spec: TaskSpec, cfg: dict[str, Any], baseline_commit: str) -> str:
@@ -746,7 +803,14 @@ def stage_click_repo(repo_root: Path, dest_repo_dir: Path) -> bool:
     shutil.copy2(pyproject, dest_repo_dir / "pyproject.toml")
     shutil.copytree(src_click, dest_repo_dir / "src" / "click")
 
-    for optional_name in ("README.md", "README.rst", "LICENSE.txt", "setup.cfg"):
+    for optional_name in (
+        "README.md",
+        "README.rst",
+        "LICENSE.txt",
+        "LICENSE.rst",
+        "CHANGES.rst",
+        "setup.cfg",
+    ):
         candidate = repo_root / optional_name
         if candidate.exists():
             shutil.copy2(candidate, dest_repo_dir / optional_name)
@@ -821,8 +885,27 @@ def validate_task_package(task_dir: Path) -> list[str]:
             for section in ("metadata", "verifier", "agent", "environment"):
                 if section not in parsed:
                     errors.append(f"{toml_path}: missing [{section}] section")
+            meta = parsed.get("metadata", {})
+            if isinstance(meta, dict):
+                for key in ("difficulty", "category"):
+                    if not meta.get(key):
+                        errors.append(f"{toml_path}: [metadata] missing '{key}'")
         except tomllib.TOMLDecodeError as exc:
             errors.append(f"{toml_path}: invalid TOML ({exc})")
+
+    dockerfile_path = task_dir / "environment" / "Dockerfile"
+    if dockerfile_path.exists():
+        df_text = dockerfile_path.read_text(encoding="utf-8")
+        for needle in ("WORKDIR /app", "pip install", "-e .", "pytest"):
+            if needle not in df_text:
+                errors.append(f"{dockerfile_path}: missing '{needle}'")
+
+    test_sh_path = task_dir / "tests" / "test.sh"
+    if test_sh_path.exists():
+        tsh_text = test_sh_path.read_text(encoding="utf-8")
+        for needle in ("pytest", "/logs/verifier/reward.txt"):
+            if needle not in tsh_text:
+                errors.append(f"{test_sh_path}: missing '{needle}'")
 
     test_py = task_dir / "tests" / "test_outputs.py"
     if test_py.exists():
@@ -886,7 +969,7 @@ def main() -> int:
 
     if not args.validate_only:
         tasks_dir.mkdir(parents=True, exist_ok=True)
-        specs = build_task_specs(summaries, baseline_commit)
+        specs = build_task_specs(summaries, baseline_commit, cfg=cfg)
         stage_repo = bool(cfg["output"].get("stage_repo", True))
 
         generated_dirs: list[Path] = []
