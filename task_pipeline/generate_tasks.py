@@ -81,6 +81,53 @@ DEFAULT_CONFIG: dict[str, Any] = {
 }
 
 
+def _parse_scalar(raw: str) -> Any:
+    val = raw.strip()
+    if (val.startswith('"') and val.endswith('"')) or (
+        val.startswith("'") and val.endswith("'")
+    ):
+        return val[1:-1]
+    if val.lower() == "true":
+        return True
+    if val.lower() == "false":
+        return False
+    try:
+        return int(val)
+    except ValueError:
+        pass
+    try:
+        return float(val)
+    except ValueError:
+        return val
+
+
+def _fallback_parse_config(raw_text: str) -> dict[str, Any]:
+    cfg = json.loads(json.dumps(DEFAULT_CONFIG))
+    stack: list[tuple[int, dict[str, Any]]] = [(-1, cfg)]
+    for raw_line in raw_text.splitlines():
+        stripped = raw_line.strip()
+        if not stripped or stripped.startswith("#") or stripped.startswith("- "):
+            continue
+        if ":" not in stripped:
+            continue
+        indent = len(raw_line) - len(raw_line.lstrip(" "))
+        key, rest = stripped.split(":", 1)
+        key = key.strip()
+        val_str = rest.strip()
+        while len(stack) > 1 and indent <= stack[-1][0]:
+            stack.pop()
+        parent = stack[-1][1]
+        if not val_str:
+            child = parent.get(key)
+            if not isinstance(child, dict):
+                child = {}
+                parent[key] = child
+            stack.append((indent, child))
+        else:
+            parent[key] = _parse_scalar(val_str)
+    return cfg
+
+
 def load_config(config_path: Path) -> dict[str, Any]:
     if not config_path.exists():
         return DEFAULT_CONFIG
@@ -88,8 +135,7 @@ def load_config(config_path: Path) -> dict[str, Any]:
     if yaml is not None:
         loaded = yaml.safe_load(raw_text) or {}
         return {**DEFAULT_CONFIG, **loaded}
-    # Lightweight fallback when PyYAML is not installed in the host Python
-    return DEFAULT_CONFIG
+    return _fallback_parse_config(raw_text)
 
 
 def get_baseline_commit(repo_root: Path, ref: str = "HEAD") -> str:
@@ -645,6 +691,9 @@ allow_internet = {str(bool(env["allow_internet"])).lower()}
 
 def render_dockerfile(base_image: str) -> str:
     return f"""FROM {base_image}
+
+ENV PYTHONDONTWRITEBYTECODE=1 \\
+    PYTHONUNBUFFERED=1
 
 WORKDIR /app
 
