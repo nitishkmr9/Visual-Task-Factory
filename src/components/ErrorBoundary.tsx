@@ -31,8 +31,9 @@ export class ErrorBoundary extends React.Component<
             </h2>
             <p className="text-sm text-slate-600">{this.state.message}</p>
             <button
+              type="button"
               onClick={() => window.location.reload()}
-              className="px-4 py-2 rounded-lg bg-orange-600 hover:bg-orange-700 text-white text-xs font-semibold cursor-pointer"
+              className="px-4 py-2 rounded-lg bg-orange-600 hover:bg-orange-700 text-white text-xs font-semibold cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
             >
               Reload Workspace
             </button>

@@ -15,6 +15,7 @@ interface OverviewPanelProps {
   generationMs: number;
   evaluations: TaskEvaluationResult[];
   config: BatchGenerationConfig;
+  liveRunning: boolean;
   onConfigChange: (next: BatchGenerationConfig) => void;
   onGenerateBatch: () => void;
   onNavigate: (tab: "tasks" | "leaderboard" | "weakness" | "export" | "readme") => void;
@@ -35,6 +36,7 @@ export const OverviewPanel: React.FC<OverviewPanelProps> = ({
   generationMs,
   evaluations,
   config,
+  liveRunning,
   onConfigChange,
   onGenerateBatch,
   onNavigate,
@@ -108,15 +110,18 @@ export const OverviewPanel: React.FC<OverviewPanelProps> = ({
 
           <div className="flex flex-wrap items-center gap-3 shrink-0">
             <button
+              type="button"
               onClick={onGenerateBatch}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-orange-600 hover:bg-orange-700 text-white text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              disabled={liveRunning}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-white text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
             >
               <Play className="w-4 h-4" />
               Generate New Batch
             </button>
             <button
+              type="button"
               onClick={() => onNavigate("leaderboard")}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
             >
               Evaluate Models
               <ArrowRight className="w-4 h-4 text-slate-500" />
@@ -132,8 +137,9 @@ export const OverviewPanel: React.FC<OverviewPanelProps> = ({
               {[25, 50, 75].map((cnt) => (
                 <button
                   key={cnt}
+                  type="button"
                   onClick={() => onConfigChange({ ...config, count: cnt })}
-                  className={`px-3 py-1 text-xs font-medium rounded-md transition-colors tabular-nums cursor-pointer whitespace-nowrap shrink-0 ${
+                  className={`px-3 py-1 text-xs font-medium rounded-md transition-colors tabular-nums cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 ${
                     config.count === cnt
                       ? "bg-white text-slate-900 shadow-sm"
                       : "text-slate-600 hover:text-slate-900"
@@ -153,8 +159,9 @@ export const OverviewPanel: React.FC<OverviewPanelProps> = ({
                 return (
                   <button
                     key={ct.id}
+                    type="button"
                     onClick={() => toggleChartType(ct.id)}
-                    className={`px-3 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                    className={`px-3 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 ${
                       active
                         ? "bg-white text-orange-700 shadow-sm"
                         : "text-slate-500 hover:text-slate-800"
@@ -168,8 +175,11 @@ export const OverviewPanel: React.FC<OverviewPanelProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
-            <span className="text-xs font-medium text-slate-500">Difficulty Mix</span>
+            <label htmlFor="difficulty-mix-select" className="text-xs font-medium text-slate-500">
+              Difficulty Mix
+            </label>
             <select
+              id="difficulty-mix-select"
               value={config.difficultyMix}
               onChange={(e) =>
                 onConfigChange({
@@ -234,8 +244,9 @@ export const OverviewPanel: React.FC<OverviewPanelProps> = ({
             </h3>
           </div>
           <button
+            type="button"
             onClick={() => onNavigate("export")}
-            className="text-xs font-medium text-orange-600 hover:text-orange-700 cursor-pointer"
+            className="text-xs font-medium text-orange-600 hover:text-orange-700 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 rounded"
           >
             Inspect validation log →
           </button>
@@ -254,7 +265,7 @@ export const OverviewPanel: React.FC<OverviewPanelProps> = ({
         </div>
       </section>
 
-      {/* Featured Challenge Cards (matching QUESTION + VERIFIED green chip style) */}
+      {/* Featured Challenge Cards */}
       <section className="space-y-4">
         <div className="flex items-center justify-between">
           <div>
@@ -266,8 +277,9 @@ export const OverviewPanel: React.FC<OverviewPanelProps> = ({
             </p>
           </div>
           <button
+            type="button"
             onClick={() => onNavigate("tasks")}
-            className="text-xs font-semibold text-orange-600 hover:text-orange-700 cursor-pointer whitespace-nowrap shrink-0"
+            className="text-xs font-semibold text-orange-600 hover:text-orange-700 cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 rounded"
           >
             Browse all {tasks.length} tasks →
           </button>
@@ -275,15 +287,16 @@ export const OverviewPanel: React.FC<OverviewPanelProps> = ({
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
           {spotlightTasks.map((task) => (
-            <div
+            <button
               key={task.id}
+              type="button"
               onClick={() => {
                 onSelectTask(task.id);
                 onNavigate("tasks");
               }}
-              className="bg-white border border-slate-200 hover:border-orange-300 rounded-xl overflow-hidden transition-colors cursor-pointer flex flex-col"
+              className="text-left bg-white border border-slate-200 hover:border-orange-300 rounded-xl overflow-hidden transition-colors cursor-pointer flex flex-col focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
             >
-              <div className="bg-slate-50 border-b border-slate-200 p-3">
+              <div className="bg-slate-50 border-b border-slate-200 p-3 w-full">
                 <img
                   src={task.imageDataUrl}
                   alt={task.spec.title}
@@ -291,7 +304,7 @@ export const OverviewPanel: React.FC<OverviewPanelProps> = ({
                 />
               </div>
 
-              <div className="p-5 flex-1 flex flex-col justify-between space-y-4">
+              <div className="p-5 flex-1 flex flex-col justify-between space-y-4 w-full">
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-2">
                     <span className="text-[11px] font-bold tracking-wider text-orange-600 uppercase">
@@ -323,7 +336,7 @@ export const OverviewPanel: React.FC<OverviewPanelProps> = ({
                   </div>
                 </div>
               </div>
-            </div>
+            </button>
           ))}
         </div>
       </section>
@@ -345,8 +358,9 @@ export const OverviewPanel: React.FC<OverviewPanelProps> = ({
           </div>
         </div>
         <button
+          type="button"
           onClick={() => onNavigate("readme")}
-          className="px-3.5 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          className="px-3.5 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
         >
           Read Methodology
         </button>

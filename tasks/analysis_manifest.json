@@ -1,0 +1,12 @@
+{
+  "harbor_version": "0.25.x",
+  "repository": "pallets/click",
+  "baseline_commit": "uncommitted-baseline",
+  "source_modules_analyzed": 0,
+  "modules": [],
+  "generated_tasks": [
+    "click-task-001",
+    "click-task-002",
+    "click-task-003"
+  ]
+}

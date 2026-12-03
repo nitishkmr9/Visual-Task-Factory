@@ -6,6 +6,7 @@ import {
   Flag,
   ShieldAlert,
   Loader2,
+  AlertCircle,
 } from "lucide-react";
 import { RejectedCandidate, VisualTask } from "../types/factory";
 import {
@@ -30,8 +31,8 @@ export const ReviewExportPanel: React.FC<ReviewExportPanelProps> = ({
   onUpdateHumanReview,
 }) => {
   const [zipLoading, setZipLoading] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
 
-  // Stratified 8-task human-review sample across chart types & difficulties
   const reviewSample = useMemo(() => {
     return tasks.slice(0, 8);
   }, [tasks]);
@@ -42,17 +43,29 @@ export const ReviewExportPanel: React.FC<ReviewExportPanelProps> = ({
 
   const handleDownloadZip = async () => {
     setZipLoading(true);
+    setExportError(null);
     try {
       const blob = await exportDatasetZip(tasks);
       triggerFileDownload(blob, "visual-task-factory-dataset.zip");
+    } catch (err: unknown) {
+      setExportError(
+        err instanceof Error ? err.message : "Failed to build dataset ZIP archive."
+      );
     } finally {
       setZipLoading(false);
     }
   };
 
   const handleDownloadJsonl = () => {
-    const content = buildTasksJsonl(tasks);
-    triggerFileDownload(content, "tasks.jsonl", "application/x-ndjson");
+    setExportError(null);
+    try {
+      const content = buildTasksJsonl(tasks);
+      triggerFileDownload(content, "tasks.jsonl", "application/x-ndjson");
+    } catch (err: unknown) {
+      setExportError(
+        err instanceof Error ? err.message : "Failed to export tasks.jsonl."
+      );
+    }
   };
 
   return (
@@ -72,9 +85,10 @@ export const ReviewExportPanel: React.FC<ReviewExportPanelProps> = ({
 
           <div className="flex flex-wrap items-center gap-3 shrink-0">
             <button
+              type="button"
               onClick={handleDownloadZip}
               disabled={zipLoading || tasks.length === 0}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-orange-600 hover:bg-orange-700 disabled:opacity-60 text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-orange-600 hover:bg-orange-700 disabled:opacity-60 text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
             >
               {zipLoading ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -84,15 +98,23 @@ export const ReviewExportPanel: React.FC<ReviewExportPanelProps> = ({
               Download Dataset ZIP
             </button>
             <button
+              type="button"
               onClick={handleDownloadJsonl}
               disabled={tasks.length === 0}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-50 text-slate-800 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
             >
               <FileJson className="w-4 h-4 text-slate-500" />
               Download tasks.jsonl
             </button>
           </div>
         </div>
+
+        {exportError && (
+          <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700 flex items-start gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>{exportError}</span>
+          </div>
+        )}
 
         <div className="bg-slate-900 rounded-lg p-4 overflow-x-auto">
           <div className="text-[11px] font-mono text-slate-400 mb-2">
@@ -175,6 +197,8 @@ export const ReviewExportPanel: React.FC<ReviewExportPanelProps> = ({
                 </span>
                 <div className="flex items-center gap-2">
                   <button
+                    type="button"
+                    aria-label={`Approve task ${task.id}`}
                     onClick={() =>
                       onUpdateHumanReview(
                         task.id,
@@ -182,7 +206,7 @@ export const ReviewExportPanel: React.FC<ReviewExportPanelProps> = ({
                         "Verified clear visual evidence"
                       )
                     }
-                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium transition-colors cursor-pointer ${
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                       task.verificationStatus === "human_approved"
                         ? "bg-emerald-600 text-white"
                         : "bg-white border border-slate-200 text-slate-700 hover:bg-emerald-50"
@@ -192,6 +216,8 @@ export const ReviewExportPanel: React.FC<ReviewExportPanelProps> = ({
                     Approve
                   </button>
                   <button
+                    type="button"
+                    aria-label={`Flag task ${task.id}`}
                     onClick={() =>
                       onUpdateHumanReview(
                         task.id,
@@ -199,7 +225,7 @@ export const ReviewExportPanel: React.FC<ReviewExportPanelProps> = ({
                         "Flagged during human sample review"
                       )
                     }
-                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium transition-colors cursor-pointer ${
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 ${
                       task.verificationStatus === "human_flagged"
                         ? "bg-red-600 text-white"
                         : "bg-white border border-slate-200 text-slate-700 hover:bg-red-50"

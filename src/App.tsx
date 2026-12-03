@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import {
   LayoutDashboard,
   Grid,
@@ -85,6 +85,7 @@ export default function App() {
     null
   );
   const [liveError, setLiveError] = useState<string | null>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
 
   const runInitialOrNewBatch = useCallback(
     (cfg: BatchGenerationConfig, tol: number) => {
@@ -105,6 +106,7 @@ export default function App() {
   );
 
   const handleGenerateBatch = () => {
+    if (liveRunning) return;
     const nextConfig = {
       ...batchConfig,
       seedOffset: batchConfig.seedOffset + 1,
@@ -113,7 +115,6 @@ export default function App() {
     runInitialOrNewBatch(nextConfig, tolerancePct);
   };
 
-  // Re-grade existing evaluations whenever tolerance changes
   const handleToleranceChange = (newTol: number) => {
     setTolerancePct(newTol);
     const taskMap = new Map(tasks.map((t) => [t.id, t]));
@@ -142,42 +143,63 @@ export default function App() {
     });
   };
 
+  const handleCancelLiveBatch = () => {
+    abortControllerRef.current?.abort();
+  };
+
   const handleRunLiveBatch = async (modelId: string, sampleCount: number) => {
     const subset = tasks.slice(0, Math.min(sampleCount, tasks.length));
     if (subset.length === 0) return;
+
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
 
     setLiveRunning(true);
     setLiveError(null);
     setLiveProgress({ done: 0, total: subset.length });
 
+    const liveResults: TaskEvaluationResult[] = [];
     try {
-      const liveResults: TaskEvaluationResult[] = [];
       for (let i = 0; i < subset.length; i++) {
-        const res = await evaluateTaskLive(subset[i], modelId, tolerancePct);
+        const res = await evaluateTaskLive(
+          subset[i],
+          modelId,
+          tolerancePct,
+          controller.signal
+        );
         liveResults.push(res);
         setLiveProgress({ done: i + 1, total: subset.length });
       }
-
-      setEvaluations((prev) => {
-        const replacedKeys = new Set(
-          liveResults.map((r) => `${r.taskId}::${r.modelId}`)
-        );
-        const kept = prev.filter(
-          (e) => !replacedKeys.has(`${e.taskId}::${e.modelId}`)
-        );
-        return [...liveResults, ...kept];
-      });
     } catch (err: unknown) {
-      const msg =
-        err instanceof Error ? err.message : "Live Gemini batch evaluation failed.";
-      setLiveError(msg);
+      if (err instanceof DOMException && err.name === "AbortError") {
+        setLiveError(
+          `Evaluation cancelled after ${liveResults.length} of ${subset.length} tasks.`
+        );
+      } else {
+        const msg =
+          err instanceof Error ? err.message : "Live Gemini batch evaluation failed.";
+        setLiveError(msg);
+      }
     } finally {
+      if (liveResults.length > 0) {
+        setEvaluations((prev) => {
+          const replacedKeys = new Set(
+            liveResults.map((r) => `${r.taskId}::${r.modelId}`)
+          );
+          const kept = prev.filter(
+            (e) => !replacedKeys.has(`${e.taskId}::${e.modelId}`)
+          );
+          return [...liveResults, ...kept];
+        });
+      }
+      abortControllerRef.current = null;
       setLiveRunning(false);
       setLiveProgress(null);
     }
   };
 
   const handleResetSimulated = () => {
+    if (liveRunning) return;
     const fresh = AVAILABLE_MODELS.flatMap((m) =>
       runSimulatedBaseline(tasks, m.id, tolerancePct)
     );
@@ -214,15 +236,16 @@ export default function App() {
           </span>
         </div>
 
-        <nav className="flex-1 p-4 space-y-1">
+        <nav aria-label="Primary sections" className="flex-1 p-4 space-y-1">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
             return (
               <button
                 key={item.id}
+                type="button"
                 onClick={() => setActiveTab(item.id)}
-                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 ${
                   active
                     ? "bg-orange-50 text-orange-700"
                     : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
@@ -259,8 +282,10 @@ export default function App() {
 
           <div className="flex items-center gap-3 shrink-0">
             <button
+              type="button"
               onClick={handleGenerateBatch}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-orange-600 hover:bg-orange-700 text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              disabled={liveRunning}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
             >
               <Play className="w-3.5 h-3.5" />
               Generate Batch ({batchConfig.count})
@@ -273,8 +298,9 @@ export default function App() {
           {NAV_ITEMS.map((item) => (
             <button
               key={item.id}
+              type="button"
               onClick={() => setActiveTab(item.id)}
-              className={`px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 ${
                 activeTab === item.id
                   ? "bg-orange-50 text-orange-700"
                   : "text-slate-600"
@@ -295,6 +321,7 @@ export default function App() {
               generationMs={generationMs}
               evaluations={evaluations}
               config={batchConfig}
+              liveRunning={liveRunning}
               onConfigChange={setBatchConfig}
               onGenerateBatch={handleGenerateBatch}
               onNavigate={(tab) => setActiveTab(tab)}
@@ -319,6 +346,7 @@ export default function App() {
               tolerancePct={tolerancePct}
               onToleranceChange={handleToleranceChange}
               onRunLiveBatch={handleRunLiveBatch}
+              onCancelLiveBatch={handleCancelLiveBatch}
               onResetSimulated={handleResetSimulated}
               liveRunning={liveRunning}
               liveProgress={liveProgress}

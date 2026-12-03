@@ -1,0 +1,44 @@
+harbor_version: "0.25.x"
+schema_version: "1.0"
+
+repository:
+  name: "pallets/click"
+  fork: "nitishkmr9/visualtaskfactory"
+  source_dir: "src/click"
+  baseline_ref: "HEAD"
+
+output:
+  tasks_dir: "tasks"
+  stage_repo: true
+
+defaults:
+  author_name: "Innodata AI Hackathon Team"
+  author_email: "nitishkmr9999@gmail.com"
+  category: "software-engineering"
+  environment:
+    base_image: "python:3.11-slim"
+    cpus: 1
+    memory_mb: 2048
+    storage_mb: 4096
+    allow_internet: false
+  agent:
+    timeout_sec: 300.0
+  verifier:
+    timeout_sec: 120.0
+
+tasks:
+  - id: "click-task-001"
+    title: "Command Tree Introspection Utility"
+    target_module: "core.py"
+    difficulty: "medium"
+    tags: ["click", "introspection", "cli", "ast-verified"]
+  - id: "click-task-002"
+    title: "Hierarchical Envvar Precedence & Secret Masking"
+    target_module: "core.py"
+    difficulty: "medium"
+    tags: ["click", "envvar", "security", "testing"]
+  - id: "click-task-003"
+    title: "Help Width & Option Collision Auditor"
+    target_module: "formatting.py"
+    difficulty: "hard"
+    tags: ["click", "formatting", "help-text", "validation"]

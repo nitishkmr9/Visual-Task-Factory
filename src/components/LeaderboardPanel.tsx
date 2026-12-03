@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { Play, Loader2, AlertCircle, RefreshCw } from "lucide-react";
+import { Play, Loader2, AlertCircle, RefreshCw, X } from "lucide-react";
 import {
   ChartType,
   Difficulty,
@@ -14,6 +14,7 @@ interface LeaderboardPanelProps {
   tolerancePct: number;
   onToleranceChange: (tol: number) => void;
   onRunLiveBatch: (modelId: string, sampleCount: number) => Promise<void>;
+  onCancelLiveBatch: () => void;
   onResetSimulated: () => void;
   liveRunning: boolean;
   liveProgress: { done: number; total: number } | null;
@@ -26,6 +27,7 @@ export const LeaderboardPanel: React.FC<LeaderboardPanelProps> = ({
   tolerancePct,
   onToleranceChange,
   onRunLiveBatch,
+  onCancelLiveBatch,
   onResetSimulated,
   liveRunning,
   liveProgress,
@@ -90,6 +92,7 @@ export const LeaderboardPanel: React.FC<LeaderboardPanelProps> = ({
 
           <div className="flex flex-wrap items-center gap-3">
             <select
+              aria-label="Live evaluation model"
               value={selectedLiveModel}
               onChange={(e) => setSelectedLiveModel(e.target.value)}
               disabled={liveRunning}
@@ -103,6 +106,7 @@ export const LeaderboardPanel: React.FC<LeaderboardPanelProps> = ({
             </select>
 
             <select
+              aria-label="Sample size"
               value={sampleSize}
               onChange={(e) => setSampleSize(Number(e.target.value))}
               disabled={liveRunning}
@@ -115,6 +119,7 @@ export const LeaderboardPanel: React.FC<LeaderboardPanelProps> = ({
             </select>
 
             <select
+              aria-label="Numeric tolerance"
               value={tolerancePct}
               onChange={(e) => onToleranceChange(Number(e.target.value))}
               disabled={liveRunning}
@@ -126,9 +131,10 @@ export const LeaderboardPanel: React.FC<LeaderboardPanelProps> = ({
             </select>
 
             <button
+              type="button"
               onClick={() => onRunLiveBatch(selectedLiveModel, sampleSize)}
               disabled={liveRunning || tasks.length === 0}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-orange-600 hover:bg-orange-700 disabled:opacity-60 text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-orange-600 hover:bg-orange-700 disabled:opacity-60 text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
             >
               {liveRunning ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -140,14 +146,25 @@ export const LeaderboardPanel: React.FC<LeaderboardPanelProps> = ({
                 : "Run Live Gemini Eval"}
             </button>
 
-            <button
-              onClick={onResetSimulated}
-              disabled={liveRunning}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-              Re-run Baselines
-            </button>
+            {liveRunning ? (
+              <button
+                type="button"
+                onClick={onCancelLiveBatch}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-medium cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
+              >
+                <X className="w-3.5 h-3.5" />
+                Cancel
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onResetSimulated}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                Re-run Baselines
+              </button>
+            )}
           </div>
         </div>
 
@@ -155,7 +172,7 @@ export const LeaderboardPanel: React.FC<LeaderboardPanelProps> = ({
           <div className="mt-4 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700 flex items-start gap-2">
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
             <div>
-              <span className="font-semibold">Live API Error: </span>
+              <span className="font-semibold">Live API Status: </span>
               <span>{liveError}</span>
             </div>
           </div>
@@ -204,7 +221,11 @@ export const LeaderboardPanel: React.FC<LeaderboardPanelProps> = ({
                         Live API ({row.liveCount} real / {row.count} total)
                       </span>
                     ) : (
-                      <span>{row.model.mode === "live_api" ? "Simulated Preview (ready for Live API)" : "Simulated Baseline"}</span>
+                      <span>
+                        {row.model.mode === "live_api"
+                          ? "Simulated Preview (ready for Live API)"
+                          : "Simulated Baseline"}
+                      </span>
                     )}
                   </td>
                   <td className="py-3.5 px-4 text-right font-mono text-xs text-slate-700 tabular-nums">

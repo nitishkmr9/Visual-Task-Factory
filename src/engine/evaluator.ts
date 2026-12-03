@@ -188,11 +188,13 @@ export function gradePrediction(
 export async function evaluateTaskLive(
   task: VisualTask,
   modelId: string,
-  tolerancePct = 2.5
+  tolerancePct = 2.5,
+  signal?: AbortSignal
 ): Promise<TaskEvaluationResult> {
   const res = await fetch("/api/evaluate", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
+    signal,
     body: JSON.stringify({
       imageBase64: task.imageDataUrl,
       question: task.question,

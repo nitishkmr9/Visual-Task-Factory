@@ -1,0 +1,26 @@
+version = "1.0"
+
+[metadata]
+name = "click-task-003"
+title = "Help Width & Option Collision Auditor"
+author_name = "Innodata AI Hackathon Team"
+author_email = "nitishkmr9999@gmail.com"
+difficulty = "hard"
+category = "software-engineering"
+tags = ["click", "formatting", "help-text", "harbor-v0.25"]
+target_repository = "pallets/click"
+target_module = "formatting.py"
+baseline_commit = "uncommitted-baseline"
+
+[verifier]
+timeout_sec = 120.0
+
+[agent]
+timeout_sec = 300.0
+
+[environment]
+build_timeout_sec = 600.0
+cpus = 1
+memory_mb = 2048
+storage_mb = 4096
+allow_internet = false

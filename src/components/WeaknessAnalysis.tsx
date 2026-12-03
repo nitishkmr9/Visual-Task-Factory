@@ -38,7 +38,7 @@ const FAILURE_LABELS: Record<FailureMode, string> = {
 };
 
 function heatCellStyle(pct: number | null): string {
-  if (pct === null) return "bg-slate-50 text-slate-400";
+  if (pct === null) return "bg-slate-50 text-slate-400 border-slate-200";
   if (pct >= 90) return "bg-emerald-50 text-emerald-800 border-emerald-200";
   if (pct >= 75) return "bg-amber-50 text-amber-800 border-amber-200";
   return "bg-red-50 text-red-800 border-red-200";
@@ -93,8 +93,9 @@ export const WeaknessAnalysis: React.FC<WeaknessAnalysisProps> = ({
 
           <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
             <button
+              type="button"
               onClick={() => setHeatmapMode("model_skill")}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 ${
                 heatmapMode === "model_skill"
                   ? "bg-white text-slate-900 shadow-sm"
                   : "text-slate-600 hover:text-slate-900"
@@ -103,8 +104,9 @@ export const WeaknessAnalysis: React.FC<WeaknessAnalysisProps> = ({
               Model × Skill
             </button>
             <button
+              type="button"
               onClick={() => setHeatmapMode("clutter_skill")}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 ${
                 heatmapMode === "clutter_skill"
                   ? "bg-white text-slate-900 shadow-sm"
                   : "text-slate-600 hover:text-slate-900"
@@ -271,6 +273,7 @@ export const WeaknessAnalysis: React.FC<WeaknessAnalysisProps> = ({
           </div>
 
           <select
+            aria-label="Filter error examples by model"
             value={selectedModelFilter}
             onChange={(e) => setSelectedModelFilter(e.target.value)}
             className="px-3 py-1.5 text-xs font-medium bg-white border border-slate-200 rounded-lg text-slate-700"
@@ -297,19 +300,20 @@ export const WeaknessAnalysis: React.FC<WeaknessAnalysisProps> = ({
                 AVAILABLE_MODELS.find((m) => m.id === ev.modelId)?.name ?? ev.modelId;
 
               return (
-                <div
+                <button
                   key={`${ev.taskId}-${ev.modelId}-${idx}`}
+                  type="button"
                   onClick={() => onInspectTask(task.id)}
-                  className="bg-white border border-slate-200 hover:border-orange-300 rounded-xl overflow-hidden cursor-pointer transition-colors"
+                  className="text-left bg-white border border-slate-200 hover:border-orange-300 rounded-xl overflow-hidden cursor-pointer transition-colors flex flex-col focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
                 >
-                  <div className="bg-slate-50 border-b border-slate-200 p-3">
+                  <div className="bg-slate-50 border-b border-slate-200 p-3 w-full">
                     <img
                       src={task.imageDataUrl}
                       alt={task.spec.title}
                       className="w-full h-44 object-contain bg-white rounded-lg border border-slate-200/70"
                     />
                   </div>
-                  <div className="p-5 space-y-3">
+                  <div className="p-5 space-y-3 w-full">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[11px] font-bold tracking-wider text-orange-600 uppercase">
                         QUESTION
@@ -354,7 +358,7 @@ export const WeaknessAnalysis: React.FC<WeaknessAnalysisProps> = ({
                       )}
                     </div>
                   </div>
-                </div>
+                </button>
               );
             })}
           </div>
