@@ -1,0 +1,6 @@
+{
+  "name": "Visual Task Factory",
+  "description": "Automated pipeline generating synthetic chart images, visual-understanding questions, and independently verified reference answers to evaluate multimodal models.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,156 @@
+import express from "express";
+import dotenv from "dotenv";
+import path from "path";
+import { fileURLToPath } from "url";
+import { GoogleGenAI, ThinkingLevel, Type } from "@google/genai";
+
+dotenv.config();
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const PORT = Number(process.env.PORT || 3000);
+
+const ALLOWED_GEMINI_MODELS = new Set([
+  "gemini-4-hydrogen",
+  "gemini-3.1-flash-lite",
+]);
+
+function getGeminiClient(): GoogleGenAI {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey || apiKey === "MY_GEMINI_API_KEY") {
+    throw new Error("GEMINI_API_KEY is not configured in the server environment.");
+  }
+  return new GoogleGenAI({
+    apiKey,
+    httpOptions: {
+      headers: {
+        "User-Agent": "aistudio-build",
+      },
+    },
+  });
+}
+
+async function startServer() {
+  const app = express();
+  app.use(express.json({ limit: "15mb" }));
+
+  app.get("/api/health", (_req, res) => {
+    const hasKey = Boolean(
+      process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== "MY_GEMINI_API_KEY"
+    );
+    res.json({
+      ok: true,
+      geminiConfigured: hasKey,
+      supportedModels: Array.from(ALLOWED_GEMINI_MODELS),
+    });
+  });
+
+  app.post("/api/evaluate", async (req, res) => {
+    const { imageBase64, question, modelId, expectedFormat } = req.body ?? {};
+
+    if (typeof imageBase64 !== "string" || !imageBase64) {
+      return res.status(400).json({ error: "Missing required imageBase64 payload." });
+    }
+    if (typeof question !== "string" || !question.trim()) {
+      return res.status(400).json({ error: "Missing required question string." });
+    }
+    const targetModel = typeof modelId === "string" && ALLOWED_GEMINI_MODELS.has(modelId)
+      ? modelId
+      : "gemini-4-hydrogen";
+
+    try {
+      const ai = getGeminiClient();
+      const base64Data = imageBase64.replace(/^data:image\/\w+;base64,/, "");
+
+      const imagePart = {
+        inlineData: {
+          mimeType: "image/png",
+          data: base64Data,
+        },
+      };
+
+      const textPart = {
+        text: `Analyze the chart image carefully and answer the question using only visible evidence from the chart.\n\nQuestion: ${question}\nExpected format hint: ${expectedFormat || "concise direct answer (single number, category name, or short phrase)"}\n\nRespond as JSON with "answer" (concise final answer only) and "reasoning" (brief 1-sentence visual reading note).`,
+      };
+
+      const startedAt = Date.now();
+      const response = await ai.models.generateContent({
+        model: targetModel,
+        contents: { parts: [imagePart, textPart] },
+        config: {
+          systemInstruction:
+            "You are a precision chart-reading evaluator. Read axes, legends, data labels, and trends carefully without guessing. Return valid JSON matching the requested schema.",
+          responseMimeType: "application/json",
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              answer: {
+                type: Type.STRING,
+                description: "Concise final answer without extra prose.",
+              },
+              reasoning: {
+                type: Type.STRING,
+                description: "Short visual evidence note describing what was read from the chart.",
+              },
+            },
+            required: ["answer", "reasoning"],
+          },
+          ...(targetModel === "gemini-4-hydrogen"
+            ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
+            : {}),
+        },
+      });
+
+      const latencyMs = Date.now() - startedAt;
+      const rawText = (response.text ?? "{}").trim();
+
+      let parsed: { answer?: string; reasoning?: string } = {};
+      try {
+        parsed = JSON.parse(rawText);
+      } catch {
+        parsed = { answer: rawText, reasoning: "Unstructured response" };
+      }
+
+      return res.json({
+        modelId: targetModel,
+        answer: String(parsed.answer ?? "").trim(),
+        reasoning: String(parsed.reasoning ?? "").trim(),
+        latencyMs,
+      });
+    } catch (err: unknown) {
+      const errorObj = err as { status?: number; message?: string };
+      const status = typeof errorObj?.status === "number" ? errorObj.status : 500;
+      const message =
+        errorObj?.message || "Failed to evaluate task against Gemini multimodal API.";
+      return res.status(status).json({
+        error: message,
+        status,
+      });
+    }
+  });
+
+  if (process.env.NODE_ENV === "production") {
+    const distPath = path.resolve(__dirname, "dist");
+    app.use(express.static(distPath));
+    app.get("*", (_req, res) => {
+      res.sendFile(path.join(distPath, "index.html"));
+    });
+  } else {
+    const { createServer: createViteServer } = await import("vite");
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: "spa",
+    });
+    app.use(vite.middlewares);
+  }
+
+  app.listen(PORT, "0.0.0.0", () => {
+    console.log(`Visual Task Factory server running on http://0.0.0.0:${PORT}`);
+  });
+}
+
+startServer().catch((err) => {
+  console.error("Failed to start server:", err);
+  process.exit(1);
+});
