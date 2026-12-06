@@ -1,4 +1,5 @@
-import express, { NextFunction, Request, Response } from "express";
+import express from "express";
+import type { NextFunction, Request, Response } from "express";
 import http from "http";
 import dotenv from "dotenv";
 import path from "path";
@@ -56,11 +57,44 @@ function extractReadableApiError(err: unknown): { status: number; message: strin
     }
   }
 
+  if (status === 401 || status === 403 || message.includes("API_KEY_INVALID")) {
+    message = `${message} (Verify GEMINI_API_KEY in Settings > Secrets.)`;
+  }
+
   return { status, message };
 }
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      const timeoutErr = new Error(`${label} timed out after ${Math.round(timeoutMs / 1000)}s.`) as Error & {
+        status?: number;
+      };
+      timeoutErr.status = 504;
+      reject(timeoutErr);
+    }, timeoutMs);
+
+    promise.then(
+      (val) => {
+        clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
+function stripJsonCodeFence(raw: string): string {
+  const trimmed = raw.trim();
+  const match = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+  return match ? match[1].trim() : trimmed;
 }
 
 async function generateWithRetry(
@@ -86,36 +120,40 @@ async function generateWithRetry(
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
-      return await ai.models.generateContent({
-        model: targetModel,
-        contents: { parts: [imagePart, textPart] },
-        config: {
-          systemInstruction:
-            "You are a precision chart-reading evaluator. Read axes, legends, data labels, and trends carefully without guessing. Return valid JSON matching the requested schema.",
-          responseMimeType: "application/json",
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              answer: {
-                type: Type.STRING,
-                description: "Concise final answer without extra prose.",
+      return await withTimeout(
+        ai.models.generateContent({
+          model: targetModel,
+          contents: { parts: [imagePart, textPart] },
+          config: {
+            systemInstruction:
+              "You are a precision chart-reading evaluator. Read axes, legends, data labels, and trends carefully without guessing. Return valid JSON matching the requested schema.",
+            responseMimeType: "application/json",
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                answer: {
+                  type: Type.STRING,
+                  description: "Concise final answer without extra prose.",
+                },
+                reasoning: {
+                  type: Type.STRING,
+                  description: "Short visual evidence note describing what was read from the chart.",
+                },
               },
-              reasoning: {
-                type: Type.STRING,
-                description: "Short visual evidence note describing what was read from the chart.",
-              },
+              required: ["answer", "reasoning"],
             },
-            required: ["answer", "reasoning"],
+            ...(targetModel === "gemini-4-hydrogen"
+              ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
+              : {}),
           },
-          ...(targetModel === "gemini-4-hydrogen"
-            ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
-            : {}),
-        },
-      });
+        }),
+        45000,
+        `Gemini evaluation (${targetModel})`
+      );
     } catch (err) {
       lastErr = err;
       const { status } = extractReadableApiError(err);
-      const isTransient = status === 429 || status === 503 || status === 500;
+      const isTransient = status === 429 || status === 503 || status === 500 || status === 504;
       if (!isTransient || attempt === maxAttempts) {
         throw err;
       }
@@ -174,7 +212,7 @@ async function startServer() {
       );
 
       const latencyMs = Date.now() - startedAt;
-      const rawText = (response.text ?? "{}").trim();
+      const rawText = stripJsonCodeFence(response.text ?? "{}");
 
       let parsed: { answer?: string; reasoning?: string } = {};
       try {

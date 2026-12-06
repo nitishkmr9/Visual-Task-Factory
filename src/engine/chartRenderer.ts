@@ -80,10 +80,14 @@ export function renderChartToCanvas(spec: ChartSpec): RenderOutput {
   }
 
   // Plot margins
+  const hasBottomLegend =
+    spec.chartType !== "pie" &&
+    (spec.legendPosition === "bottom" ||
+      (spec.legendPosition === "none" && Boolean(spec.distractors.decoySeries)));
   const margin = {
-    top: spec.legendPosition === "top" ? 104 : 84,
+    top: spec.legendPosition === "top" && spec.chartType !== "pie" ? 104 : 84,
     right: spec.chartType === "pie" ? 260 : 52,
-    bottom: spec.rotateXLabels ? 96 : 74,
+    bottom: (spec.rotateXLabels ? 96 : 74) + (hasBottomLegend ? 24 : 0),
     left: 78,
   };
   const plotW = width - margin.left - margin.right;
@@ -105,10 +109,13 @@ export function renderChartToCanvas(spec: ChartSpec): RenderOutput {
     ctx.restore();
   }
 
-  // Legend rendering
-  if (spec.legendPosition === "top" && spec.chartType !== "pie") {
+  // Legend rendering (top or bottom for non-pie charts)
+  const shouldDrawLegend =
+    spec.chartType !== "pie" &&
+    (spec.legendPosition !== "none" || Boolean(spec.distractors.decoySeries));
+  if (shouldDrawLegend) {
+    const ly = spec.legendPosition === "top" ? 78 : height - 16;
     let lx = 48;
-    const ly = 78;
     ctx.font = `500 12px ${spec.fontFamily}`;
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
@@ -116,13 +123,31 @@ export function renderChartToCanvas(spec: ChartSpec): RenderOutput {
     ctx.fillRect(lx, ly - 5, 12, 10);
     ctx.fillStyle = "#334155";
     ctx.fillText(spec.seriesName, lx + 18, ly);
-    lx += ctx.measureText(spec.seriesName).width + 38;
+    const primaryW = ctx.measureText(spec.seriesName).width;
+    boundingBoxes.push({
+      label: spec.seriesName,
+      kind: "legend",
+      x: lx,
+      y: ly - 7,
+      w: 18 + primaryW,
+      h: 14,
+    });
+    lx += primaryW + 38;
 
     if (spec.distractors.decoySeries) {
       ctx.fillStyle = spec.distractors.decoySeries.color;
       ctx.fillRect(lx, ly - 5, 12, 10);
       ctx.fillStyle = "#475569";
       ctx.fillText(spec.distractors.decoySeries.name, lx + 18, ly);
+      const decoyW = ctx.measureText(spec.distractors.decoySeries.name).width;
+      boundingBoxes.push({
+        label: spec.distractors.decoySeries.name,
+        kind: "legend",
+        x: lx,
+        y: ly - 7,
+        w: 18 + decoyW,
+        h: 14,
+      });
     }
   }
 
@@ -577,7 +602,11 @@ export function renderChartToCanvas(spec: ChartSpec): RenderOutput {
     ctx.font = `600 12px ${spec.fontFamily}`;
     ctx.textAlign = "center";
     ctx.textBaseline = "bottom";
-    ctx.fillText(spec.xAxisLabel, margin.left + plotW / 2, height - 14);
+    ctx.fillText(
+      spec.xAxisLabel,
+      margin.left + plotW / 2,
+      hasBottomLegend ? height - 34 : height - 14
+    );
   }
 
   let labelOverlapCount = 0;

@@ -158,22 +158,51 @@ export default function App() {
     setLiveError(null);
     setLiveProgress({ done: 0, total: subset.length });
 
-    const liveResults: TaskEvaluationResult[] = [];
-    try {
-      for (let i = 0; i < subset.length; i++) {
+    let nextIndex = 0;
+    let completedCount = 0;
+    let fatalError: unknown = null;
+    const workerCount = Math.min(3, subset.length);
+
+    const runWorker = async () => {
+      while (!controller.signal.aborted && !fatalError) {
+        const current = nextIndex++;
+        if (current >= subset.length) break;
+
         const res = await evaluateTaskLive(
-          subset[i],
+          subset[current],
           modelId,
           tolerancePct,
           controller.signal
         );
-        liveResults.push(res);
-        setLiveProgress({ done: i + 1, total: subset.length });
+        completedCount++;
+        setLiveProgress({ done: completedCount, total: subset.length });
+        setEvaluations((prev) => {
+          const filtered = prev.filter(
+            (e) => !(e.taskId === res.taskId && e.modelId === res.modelId)
+          );
+          return [res, ...filtered];
+        });
+      }
+    };
+
+    try {
+      await Promise.all(
+        Array.from({ length: workerCount }, () =>
+          runWorker().catch((err) => {
+            if (!fatalError) {
+              fatalError = err;
+              controller.abort();
+            }
+          })
+        )
+      );
+      if (fatalError) {
+        throw fatalError;
       }
     } catch (err: unknown) {
       if (err instanceof DOMException && err.name === "AbortError") {
         setLiveError(
-          `Evaluation cancelled after ${liveResults.length} of ${subset.length} tasks.`
+          `Evaluation cancelled after ${completedCount} of ${subset.length} tasks.`
         );
       } else {
         const msg =
@@ -181,17 +210,6 @@ export default function App() {
         setLiveError(msg);
       }
     } finally {
-      if (liveResults.length > 0) {
-        setEvaluations((prev) => {
-          const replacedKeys = new Set(
-            liveResults.map((r) => `${r.taskId}::${r.modelId}`)
-          );
-          const kept = prev.filter(
-            (e) => !replacedKeys.has(`${e.taskId}::${e.modelId}`)
-          );
-          return [...liveResults, ...kept];
-        });
-      }
       abortControllerRef.current = null;
       setLiveRunning(false);
       setLiveProgress(null);

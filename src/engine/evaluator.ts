@@ -191,24 +191,65 @@ export async function evaluateTaskLive(
   tolerancePct = 2.5,
   signal?: AbortSignal
 ): Promise<TaskEvaluationResult> {
-  const res = await fetch("/api/evaluate", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    signal,
-    body: JSON.stringify({
-      imageBase64: task.imageDataUrl,
-      question: task.question,
-      modelId,
-      expectedFormat:
-        task.answerType === "numeric"
-          ? `number with unit (${task.spec.unit})`
-          : task.answerType === "categorical"
-          ? "exact category label"
-          : "category and value/difference",
-    }),
-  });
+  const timeoutController = new AbortController();
+  let timedOut = false;
+  const timeoutId = window.setTimeout(() => {
+    timedOut = true;
+    timeoutController.abort();
+  }, 50000);
 
-  const payload = await res.json();
+  const onParentAbort = () => timeoutController.abort();
+  if (signal) {
+    if (signal.aborted) {
+      window.clearTimeout(timeoutId);
+      throw new DOMException("Aborted", "AbortError");
+    }
+    signal.addEventListener("abort", onParentAbort, { once: true });
+  }
+
+  let res: Response;
+  try {
+    res = await fetch("/api/evaluate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: timeoutController.signal,
+      body: JSON.stringify({
+        imageBase64: task.imageDataUrl,
+        question: task.question,
+        modelId,
+        expectedFormat:
+          task.answerType === "numeric"
+            ? `number with unit (${task.spec.unit})`
+            : task.answerType === "categorical"
+            ? "exact category label"
+            : "category and value/difference",
+      }),
+    });
+  } catch (err: unknown) {
+    if (timedOut) {
+      throw new Error("Live evaluation request timed out after 50s.");
+    }
+    throw err;
+  } finally {
+    window.clearTimeout(timeoutId);
+    signal?.removeEventListener("abort", onParentAbort);
+  }
+
+  const rawText = await res.text();
+  let payload: {
+    error?: string;
+    answer?: string;
+    reasoning?: string;
+    latencyMs?: number;
+  } = {};
+  if (rawText) {
+    try {
+      payload = JSON.parse(rawText) as typeof payload;
+    } catch {
+      payload = { error: rawText.slice(0, 240) };
+    }
+  }
+
   if (!res.ok) {
     throw new Error(payload?.error || `HTTP ${res.status} from /api/evaluate`);
   }

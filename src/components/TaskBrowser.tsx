@@ -62,7 +62,6 @@ export const TaskBrowser: React.FC<TaskBrowserProps> = ({
 
   const activeTask =
     filteredTasks.find((t) => t.id === selectedTaskId) ||
-    tasks.find((t) => t.id === selectedTaskId) ||
     filteredTasks[0] ||
     null;
 

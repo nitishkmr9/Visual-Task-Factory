@@ -284,10 +284,10 @@ export function generateChartSpec(
       : rng() > 0.35;
 
   const distractors: ChartDistractors = {};
-  if (clutterLevel === "medium" || clutterLevel === "high") {
+  if (chartType !== "pie" && (clutterLevel === "medium" || clutterLevel === "high")) {
     const thresholdVal = Math.round((yMax * (0.45 + rng() * 0.2)) / 5) * 5;
     distractors.thresholdLine = {
-      label: `${scenario.thresholdLabel}: ${thresholdVal}${chartType === "pie" ? "%" : ""}`,
+      label: `${scenario.thresholdLabel}: ${thresholdVal}`,
       value: thresholdVal,
       color: "#64748B",
     };
